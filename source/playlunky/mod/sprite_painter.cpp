@@ -12,7 +12,12 @@
 #include "util/span_util.h"
 #include "virtual_filesystem.h"
 
+#include <filesystem>
+#include <fstream>
 #include <numeric>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #include <Windows.h>
 #include <base64pp.hpp>

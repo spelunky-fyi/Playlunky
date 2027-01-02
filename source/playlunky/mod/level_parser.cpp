@@ -5,7 +5,12 @@
 #include "util/tokenize.h"
 #include "virtual_filesystem.h"
 
+#include <charconv>
+#include <cstdint>
+#include <fstream>
 #include <ranges>
+#include <string>
+#include <string_view>
 
 LevelData LevelParser::LoadLevel(const VirtualFilesystem& vfs, const std::filesystem::path& backup_folder, const std::filesystem::path& level_file)
 {

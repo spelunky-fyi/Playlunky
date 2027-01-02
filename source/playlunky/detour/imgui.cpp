@@ -24,6 +24,7 @@
 
 #include <spel2.h>
 
+#include <array>
 #include <deque>
 
 #include <zip_adaptor.h>

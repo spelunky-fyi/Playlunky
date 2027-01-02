@@ -24,7 +24,7 @@ function(add_subdirectory_with_folder _folder_name _folder)
             set_target_properties(${_target} PROPERTIES
                 FOLDER "${_folder_name}/${_current_folder_name}")
 
-            if(NOT _target_type STREQUAL "UTILITY")
+            if(NOT _target_type STREQUAL "UTILITY" AND NOT _folder MATCHES "overlunky$")
                 target_compile_options(${_target} PRIVATE
                     "/W0")
             endif()
@@ -57,7 +57,7 @@ set_property(
     SOURCE detours/src/uimports.cpp
     APPEND PROPERTY HEADER_FILE_ONLY true)
 
-target_compile_options(lib_detours PRIVATE /W4 /WX /Zi /MT /Gy /Gm- /Zl /Od)
+target_compile_options(lib_detours PRIVATE /W4 /WX /MT /Gy /Gm- /Zl)
 target_include_directories(lib_detours PUBLIC detours/src)
 
 # --------------------------------------------------
@@ -71,13 +71,19 @@ add_library(inih STATIC
 set_target_properties(inih PROPERTIES
     FOLDER "3rd_party")
 
-target_compile_options(inih PRIVATE /w /Zi /Gy /Gm- /Zl /Od)
+target_compile_options(inih PRIVATE /w /Gy /Gm- /Zl)
 target_include_directories(inih PUBLIC inih/cpp)
 
 # --------------------------------------------------
 # nyquist
 option(BUILD_EXAMPLE "Build example application" OFF)
 add_subdirectory_with_folder("3rd_party" libnyquist)
+
+function(remove_zi target)
+        get_target_property(target_compile_options ${target} COMPILE_OPTIONS)
+        list(REMOVE_ITEM target_compile_options /Zi)
+        set_target_properties(${target} PROPERTIES COMPILE_OPTIONS "${target_compile_options}")
+endfunction()
 
 # Remove the vectorization instructions since those cause a crash for some users
 function(remove_arch_avx target)
@@ -86,7 +92,10 @@ function(remove_arch_avx target)
     set_target_properties(${target} PROPERTIES COMPILE_OPTIONS "${target_compile_options}")
 endfunction()
 
+remove_zi(libwavpack)
 remove_arch_avx(libwavpack)
+
+remove_zi(libnyquist)
 remove_arch_avx(libnyquist)
 
 # --------------------------------------------------
@@ -110,7 +119,7 @@ if(NOT EXISTS "${OVERLUNKY_SOURCE_DIR}/CMakeLists.txt")
 endif()
 
 message(STATUS "Using overlunky sources from '${OVERLUNKY_SOURCE_DIR}'")
-add_subdirectory_with_folder("3rd_party" "${OVERLUNKY_SOURCE_DIR}" overlunky)
+add_subdirectory_with_folder("3rd_party" "${OVERLUNKY_SOURCE_DIR}")
 
 # --------------------------------------------------
 # force imgui to use a big wchar (for emojis)

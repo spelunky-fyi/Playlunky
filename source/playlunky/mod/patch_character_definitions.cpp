@@ -18,6 +18,7 @@
 #include <fstream>
 #include <span>
 #include <unordered_map>
+#include <vector>
 
 #include "util/algorithms.h"
 

@@ -10,6 +10,8 @@
 
 #include "detour/sigscan.h"
 
+#include <fstream>
+
 #include <Windows.h>
 #include <detours.h>
 #include <spel2.h>

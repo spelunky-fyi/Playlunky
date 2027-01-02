@@ -9,9 +9,103 @@ on:
   workflow_dispatch:
 
 jobs:
-  release:
-    name: Windows ${{ matrix.build_type }}
+  check_pl:
+  
+    name: Check for new PL Code
+    runs-on: 'ubuntu-latest'
+
+    steps:
+      - uses: octokit/request-action@v3.0.0
+        id: check_last_run
+        with:
+          route: GET /repos/${{github.repository}}/actions/workflows/Nightly.yml/runs?per_page=1&status=completed
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve SHAs
+        id: get_shas
+        run: |
+          CURRENT_SHA="${{ github.sha }}"
+          LAST_SHA="${{ fromJson(steps.check_last_run.outputs.data).workflow_runs[0].head_sha }}"
+
+          echo "current_sha=$CURRENT_SHA" >> "$GITHUB_OUTPUT"
+          echo "last_sha=$LAST_SHA" >> "$GITHUB_OUTPUT"
+
+      - id: eval
+        run: |
+          if [ "${{ steps.get_shas.outputs.current_sha }}" != "${{ steps.get_shas.outputs.last_sha }}" ]; then
+            echo "needs_rebuild=true" >> "$GITHUB_OUTPUT"
+            echo "PL SHA mismatch..."
+          else
+            echo "needs_rebuild=false" >> "$GITHUB_OUTPUT"
+            echo "PL SHA match..."
+          fi
+
+      - run: "echo Last nightly PL SHA: ${{ steps.get_shas.outputs.last_sha }}"
+      - run: "echo Current PL SHA: ${{ steps.get_shas.outputs.current_sha }}"
+      - run: "echo Check Result: ${{ steps.eval.outputs.needs_rebuild }}"
+
+    outputs:
+      needs_rebuild: ${{ steps.eval.outputs.needs_rebuild }}
+
+  check_ol:
+  
+    name: Check for new OL Code
+    runs-on: 'ubuntu-latest'
+
+    steps:
+      - uses: octokit/request-action@v3.0.0
+        id: ol_head
+        with:
+          route: GET /repos/spelunky-fyi/Overlunky/commits/main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Restore last OL SHA
+        uses: actions/cache/restore@v4
+        with:
+          path: .last-ol-sha
+          key: nightly-ol-sha-${{ github.ref_name }}
+          restore-keys: |
+            nightly-ol-sha-${{ github.ref_name }}-
+          enableCrossOsArchive: true
+
+      - name: Resolve submodule SHAs
+        id: get_shas
+        run: |
+          CURRENT_SHA="${{ fromJson(steps.ol_head.outputs.data).sha }}"
+          LAST_SHA=$(cat .last-ol-sha 2>/dev/null || echo "none")
+
+          echo "current_sha=$CURRENT_SHA" >> "$GITHUB_OUTPUT"
+          echo "last_sha=$LAST_SHA" >> "$GITHUB_OUTPUT"
+
+      - id: eval
+        run: |
+          if [ "${{ steps.get_shas.outputs.current_sha }}" != "${{ steps.get_shas.outputs.last_sha }}" ]; then
+            echo "needs_rebuild=true" >> "$GITHUB_OUTPUT"
+            echo "OL SHA mismatch..."
+          else
+            echo "needs_rebuild=false" >> "$GITHUB_OUTPUT"
+            echo "OL SHA match..."
+          fi
+
+      - run: "echo Current OL SHA: ${{ steps.get_shas.outputs.current_sha }}"
+      - run: "echo Last nightly OL SHA: ${{ steps.get_shas.outputs.last_sha }}"
+      - run: "echo Check Result: ${{ steps.eval.outputs.needs_rebuild }}"
+
+    outputs:
+      needs_rebuild: ${{ steps.eval.outputs.needs_rebuild }}
+
+  build:
+
+    name: Build
     runs-on: windows-2022
+
+    needs: [check_pl, check_ol]
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      needs.check_pl.outputs.needs_rebuild != 'false' ||
+      needs.check_ol.outputs.needs_rebuild != 'false'
 
     steps:
       - uses: actions/checkout@v3
@@ -21,13 +115,12 @@ jobs:
 
       - name: Pull latest Overlunky
         run: |
-          pushd submodules/overlunky
+          cd submodules/overlunky
           git status
           git config user.email "autobuilder@github.com"
           git config user.name "Autobuilder"
           git pull origin main
           git submodule update --init --recursive
-          popd
 
       - uses: actions/setup-python@v2
       - uses: lukka/get-cmake@latest
@@ -61,7 +154,7 @@ jobs:
         run: |
           mkdir build
           cd build
-          cmake .. -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CONFIGURATION_TYPES=Release -DPLAYLUNKY_CONAN_VERBOSE=ON -DCMAKE_POLICY_VERSION_MINIMUM="3.5" -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake .. -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CONFIGURATION_TYPES=Release -DPLAYLUNKY_CONAN_VERBOSE=ON -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Clean up Conan
         run: |
@@ -87,15 +180,50 @@ jobs:
           cmake --install . --config Release
 
       - name: Zip Release
-        id: artifacts
         run: |
-          pushd publish
+          cd publish
           tar -a -c -f ../playlunky_nightly.zip *
-          popd
-          echo "##[set-output name=hash;]$(( Get-FileHash playlunky_nightly.zip ).Hash.substring(0, 7))"
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-artifact
+          path: playlunky_nightly.zip
+      
+      - name : Write OL SHA
+        run: |
+          cd submodules/overlunky 
+          git rev-parse HEAD > "${{ github.workspace }}/.last-ol-sha"
+
+      - name: Save last OL SHA
+        uses: actions/cache/save@v4
+        with:
+          path: .last-ol-sha
+          key: nightly-ol-sha-${{ github.ref_name }}-${{ github.run_id }}
+          enableCrossOsArchive: true
+
+  release:
+
+    name: Release
+    runs-on: windows-2022
+
+    needs: build
+
+    steps:
+      - name: Download Artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: .
+          pattern: nightly-artifact
+          merge-multiple: true
+
+      - name: Make Release Name
+        id: make-release-name
+        run: |
+          echo "hash = $(( Get-FileHash playlunky_nightly.zip ).Hash.substring(0, 7))" >> "$GITHUB_OUTPUT"
 
       - name: Rename Artifact
-        run: Rename-Item playlunky_nightly.zip playlunky_nightly_${{ steps.artifacts.outputs.hash }}.zip
+        run: Rename-Item playlunky_nightly.zip playlunky_nightly_${{ steps.make-release-name.outputs.hash }}.zip
 
       - name: Create release
         uses: marvinpinto/action-automatic-releases@v1.1.0

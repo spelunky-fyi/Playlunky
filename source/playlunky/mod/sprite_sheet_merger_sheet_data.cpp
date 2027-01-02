@@ -5,6 +5,11 @@
 #include "util/algorithms.h"
 #include "util/format.h"
 
+#include <cassert>
+#include <cstdint>
+#include <string_view>
+#include <vector>
+
 // Note: All the `TileMap = std::vector<TileMapping>{ ... }` code is because of a bug in MSVC
 void SpriteSheetMerger::MakeItemsSheet()
 {

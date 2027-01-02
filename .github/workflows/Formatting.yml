@@ -10,7 +10,8 @@ on:
       do_formatting:
         description: "Run clang-format inplace formatting and commit the result"
         required: true
-        default: "false"
+        type: boolean
+        default: false
 
 jobs:
   build:

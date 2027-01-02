@@ -1,6 +1,8 @@
 #pragma once
 
 #include <any>
+#include <array>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <optional>

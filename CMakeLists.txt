@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 3.25)
 
 # Used to fix building errors with conan libraries that haven't updated
 if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.0")
@@ -12,6 +12,12 @@ run_conan()
 # --------------------------------------------------
 
 project(Playlunky CXX C)
+
+# Globally force /Z7 if using ccache
+if(CMAKE_C_COMPILER_LAUNCHER MATCHES "ccache" OR CMAKE_CXX_COMPILER_LAUNCHER MATCHES "ccache")
+	message(STATUS "Forcing /Z7 due to usage with ccache.")
+	set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug,RelWithDebInfo>:Embedded>")
+endif()
 
 # Fix MSVC 19.40 crash with mutex due to spelunky using an old redist (mscvp140.dll)
 # Related links: https://github.com/microsoft/STL/releases/tag/vs-2022-17.10 | https://github.com/actions/runner-images/issues/10004
